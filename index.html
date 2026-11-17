@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E1219">
 <title>Groove Stepper</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,68 +14,234 @@
 <script src="js/kit.js" defer></script>
 <script src="js/sound.js" defer></script>
 <script src="js/player.js" defer></script>
+<script src="js/options.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>Groove Stepper</h1>
-    <p>Paste a drum tab, press Enter, then step through it to see which drum each note is.</p>
+<div class="app" id="app" data-mode="practice">
+
+  <header class="top">
+    <div class="titles">
+      <span class="eyebrow">Groove Stepper</span>
+      <h1 id="songTitle">New groove</h1>
+      <span class="meta" id="songMeta"></span>
+    </div>
+    <div class="modes" role="group" aria-label="Mode">
+      <button type="button" id="modeEdit" aria-pressed="false">Edit</button>
+      <button type="button" id="modePractice" aria-pressed="true">Practice</button>
+    </div>
   </header>
 
-  <section class="input">
-    <div class="row">
-      <label class="label" for="tab">Drum tab</label>
-      <button class="linkbtn" id="loadExample" type="button">Load example</button>
-    </div>
-    <textarea id="tab" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-    <p class="hint">One line per drum: <code>CR</code> crash, <code>HH</code> hi-hat, <code>RD</code> ride, <code>T1</code> <code>T2</code> toms, <code>SD</code> snare, <code>FT</code> floor tom, <code>BD</code> kick, <code>HF</code> hi-hat pedal. Each character is one step and <code>|</code> is a bar line. <code>x</code> or <code>o</code> is a hit, <code>X</code> or <code>O</code> an accent, <code>g</code> a ghost note, <code>o</code> on the hi-hat line an open hat.</p>
-  </section>
-
-  <div class="enter-row">
-    <button class="enter" id="enter" type="button">Enter</button>
-    <span>or Ctrl + Enter in the box</span>
-  </div>
-
-  <section class="panel kit" aria-label="Drum kit">
-    <svg id="kit" viewBox="0 0 640 300" role="img" aria-label="Drum kit seen from the drummer's seat"></svg>
-    <div class="now">
-      <div class="count" id="nowCount">–</div>
-      <div class="hits" id="nowHits" aria-live="polite">Paste a tab and press Enter</div>
-      <div class="where" id="nowWhere"></div>
-    </div>
-  </section>
-
-  <div class="nav">
-    <button class="arrow" id="prev" type="button" aria-label="Previous step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="mid">
-      <div class="controls">
-        <button class="play" id="play" type="button" aria-label="Play" disabled><svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span id="playLabel">Play</span></button>
-        <button class="tog" id="loop" type="button" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Loop<small id="loopBars"></small></button>
-        <button class="tog" id="countIn" type="button" aria-pressed="false">Count-in</button>
-        <button class="tog" id="sound" type="button" aria-pressed="true" aria-label="Sound on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M18.5 5.5a9 9 0 0 1 0 13"/><path class="mute" d="M16 9l6 6M22 9l-6 6"/></svg>Sound</button>
-        <div class="speed">
-          <label for="speed">Speed</label>
-          <input type="range" id="speed" min="40" max="100" step="5" value="100">
-          <output id="speedOut" for="speed">100% · 100 BPM</output>
+  <!-- ========== EDIT ========== -->
+  <main class="view edit" id="editView" aria-label="Edit the tab" hidden>
+    <section class="paper tabcard">
+      <div class="cardhead">
+        <label for="tab" class="cardlabel">Drum tab</label>
+        <div class="pills">
+          <button type="button" class="pill" id="loadExample">Load example</button>
+          <button type="button" class="pill quiet" id="clearTab">Clear</button>
         </div>
       </div>
-      <div class="pos">
-        <div class="posline"><b id="posMain">Step 0 of 0</b><span class="beats" id="beats" aria-hidden="true"></span></div>
-        <span class="keys">← → step &nbsp;·&nbsp; Shift + ← → jump a bar &nbsp;·&nbsp; Space play/pause &nbsp;·&nbsp; + − speed &nbsp;·&nbsp; click a note to jump there<br>Shift + click notes to pick bars &nbsp;·&nbsp; L loop on/off &nbsp;·&nbsp; Esc clear the loop &nbsp;·&nbsp; M sound on/off</span>
-      </div>
-    </div>
-    <button class="arrow" id="next" type="button" aria-label="Next step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
-  </div>
+      <textarea id="tab" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    </section>
 
-  <section class="panel" aria-label="Sheet music">
-    <div class="out-head">
-      <h2 id="songTitle">Sheet music</h2>
-      <div class="meta" id="songMeta"></div>
+    <div class="status" id="status" role="status"></div>
+
+    <details class="help" id="help">
+      <summary>How to write a tab
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </summary>
+      <div class="helpgrid">
+        <div>
+          <span class="eyebrow">One line per drum</span>
+          <ul>
+            <li><code class="d">CR</code> crash</li>
+            <li><code class="d">HH</code> hi-hat</li>
+            <li><code class="d">RD</code> ride</li>
+            <li><code class="d">T1 T2</code> toms</li>
+            <li><code class="d">SD</code> snare</li>
+            <li><code class="d">FT</code> floor tom</li>
+            <li><code class="d">BD</code> kick</li>
+            <li><code class="d">HF</code> hi-hat pedal</li>
+          </ul>
+        </div>
+        <div>
+          <span class="eyebrow">One character per step</span>
+          <ul>
+            <li><code class="m">x</code> or <code class="m">o</code> hit</li>
+            <li><code class="m">X</code> or <code class="m">O</code> accent</li>
+            <li><code class="m">g</code> ghost note</li>
+            <li><code class="m">o</code> on HH: open hat</li>
+            <li><code class="m">-</code> rest</li>
+            <li><code class="m">|</code> bar line</li>
+            <li><code class="m">x4</code> repeat a block</li>
+          </ul>
+        </div>
+      </div>
+      <p class="helpmore">Optional lines: <code>Title:</code> <code>Tempo:</code> <code>Time: 6/8</code> and section names like <code>[Verse]</code>. Leave a blank line between blocks.</p>
+    </details>
+
+    <div class="bottombar editbar">
+      <button type="button" class="primary" id="start">Start practice
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+      <span class="sub kbd-only">On a keyboard, Ctrl + Enter does the same.</span>
     </div>
-    <div class="sheet" id="sheet"><div class="msg">Your sheet music shows up here.</div></div>
-    <ul class="warn" id="warn"></ul>
-  </section>
+  </main>
+
+  <!-- ========== PRACTICE ========== -->
+  <main class="view practice" id="practiceView" aria-label="Practice">
+    <section class="kitcard" aria-label="Drum kit">
+      <svg id="kit" class="kitsvg" viewBox="0 0 360 228" role="img" aria-label="Drum kit seen from the drummer's seat"></svg>
+      <div class="now">
+        <span class="count" id="nowCount">–</span>
+        <div class="nowtext">
+          <span class="eyebrow" id="nowLabel">Now</span>
+          <span class="looppill" id="loopPill" hidden>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
+            <span id="loopPillText"></span>
+          </span>
+          <span class="hits" id="nowHits" aria-live="polite"></span>
+          <span class="next" id="nowNext"></span>
+        </div>
+        <div class="nowside">
+          <span class="where" id="nowWhere"></span>
+          <span class="beats" id="beats" aria-hidden="true"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="paper barcard" aria-label="Current bar">
+      <div class="cardhead">
+        <span class="cardlabel" id="barLabel">Bar 1</span>
+        <button type="button" class="linkbtn" id="scoreToggle" aria-expanded="false" aria-controls="scoreCard"><span id="scoreToggleText">Full score</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+      <div class="focus sheetview" id="focus"></div>
+      <p class="upnext" id="upNext"></p>
+    </section>
+
+    <section class="paper scorecard" id="scoreCard" aria-label="Full score" hidden>
+      <div class="cardhead">
+        <span class="cardlabel">Full score</span>
+        <span class="scoremeta" id="scoreMeta"></span>
+      </div>
+      <div class="sheet sheetview" id="sheet"></div>
+    </section>
+
+    <p class="keys kbd-only">← → step · Shift + ← → jump a bar · Space play/pause · + − speed · L loop · M sound<br>Click a note to jump there · Shift + click to pick bars to loop · Esc clear the loop</p>
+
+    <nav class="bottombar transport" aria-label="Playback">
+      <div class="progress">
+        <div class="track"><div class="loopseg" id="loopSeg" hidden></div><div class="fill" id="progFill"></div></div>
+        <div class="progtext"><span id="posMain">Step 0 of 0</span><span id="posTime"></span></div>
+      </div>
+      <div class="buttons">
+        <button type="button" class="arrow" id="prev" aria-label="Previous step">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <button type="button" class="play" id="play" aria-label="Play" disabled><svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span id="playLabel">Play</span></button>
+        <button type="button" class="arrow" id="next" aria-label="Next step">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+      <div class="chips">
+        <button type="button" class="chip" id="loop" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
+          <span id="loopBars">Loop</span>
+        </button>
+        <button type="button" class="chip" id="countIn" aria-pressed="false">Count-in</button>
+        <button type="button" class="chip" id="sound" aria-pressed="true" aria-label="Sound on">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M18.5 5.5a9 9 0 0 1 0 13"/><path class="mute" d="M16 9l6 6M22 9l-6 6"/></svg>
+          Sound
+        </button>
+        <button type="button" class="chip" id="speedChip" aria-haspopup="dialog" aria-label="Speed 100%. Open practice options">100%</button>
+      </div>
+    </nav>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <!-- ========== PRACTICE OPTIONS ========== -->
+  <dialog class="optsheet" id="options" aria-labelledby="optionsTitle">
+    <div class="handle" aria-hidden="true"></div>
+    <div class="dlghead">
+      <h2 id="optionsTitle">Practice options</h2>
+      <button type="button" class="iconbtn" id="closeOptions" aria-label="Close options">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <section class="loopbox" aria-label="Loop">
+      <div class="setrow">
+        <div>
+          <span class="rowtitle">Loop</span>
+          <span class="rowsub" id="loopSub">Pick bars below</span>
+        </div>
+        <button type="button" class="switch loopswitch" id="loopSwitch" role="switch" aria-checked="false" aria-label="Loop"><span></span></button>
+      </div>
+      <div class="loopbars">
+        <span class="eyebrow">Loop bars</span>
+        <div class="steppers">
+          <div class="stepper">
+            <button type="button" id="fromDown" aria-label="Start one bar earlier">−</button>
+            <output id="fromVal" aria-label="First bar">1</output>
+            <button type="button" id="fromUp" aria-label="Start one bar later">+</button>
+          </div>
+          <span class="to">to</span>
+          <div class="stepper">
+            <button type="button" id="toDown" aria-label="End one bar earlier">−</button>
+            <output id="toVal" aria-label="Last bar">1</output>
+            <button type="button" id="toUp" aria-label="End one bar later">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="twobtn">
+        <button type="button" class="btn2" id="loopThisBar">Loop this bar</button>
+        <button type="button" class="btn2 quiet" id="clearLoopBtn">Clear loop</button>
+      </div>
+      <p class="hint">Shortcut: press and hold a note on the sheet music, then tap another bar to loop everything between.</p>
+    </section>
+
+    <section class="speedbox" aria-label="Speed">
+      <div class="speedhead">
+        <label for="speed">Speed</label>
+        <span><span id="speedPct">100%</span> <span id="speedBpm">· 100 BPM</span></span>
+      </div>
+      <input type="range" id="speed" min="40" max="100" step="5" value="100">
+      <div class="presets" role="group" aria-label="Speed presets">
+        <button type="button" data-speed="50" aria-pressed="false">50%</button>
+        <button type="button" data-speed="60" aria-pressed="false">60%</button>
+        <button type="button" data-speed="75" aria-pressed="false">75%</button>
+        <button type="button" data-speed="100" aria-pressed="true">100%</button>
+      </div>
+    </section>
+
+    <section class="toggles" aria-label="Sound and screen">
+      <div class="setrow">
+        <div>
+          <span class="rowtitle">Count-in</span>
+          <span class="rowsub">One bar of clicks before playing</span>
+        </div>
+        <button type="button" class="switch" id="countSwitch" role="switch" aria-checked="false" aria-label="Count-in"><span></span></button>
+      </div>
+      <div class="setrow">
+        <div>
+          <span class="rowtitle">Sound</span>
+          <span class="rowsub">Drum-machine sounds, even with the ringer off</span>
+        </div>
+        <button type="button" class="switch" id="soundSwitch" role="switch" aria-checked="true" aria-label="Sound"><span></span></button>
+      </div>
+      <div class="setrow">
+        <div>
+          <span class="rowtitle">Keep screen on</span>
+          <span class="rowsub" id="wakeSub">While you're in Practice</span>
+        </div>
+        <button type="button" class="switch" id="wakeSwitch" role="switch" aria-checked="true" aria-label="Keep screen on"><span></span></button>
+      </div>
+    </section>
+  </dialog>
 </div>
 </body>
 </html>

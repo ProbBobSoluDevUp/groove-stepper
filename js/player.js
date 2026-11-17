@@ -17,12 +17,20 @@ const SOUND_KEY = 'groove-stepper-sound';
 const playBtn = document.getElementById('play');
 const playLabel = document.getElementById('playLabel');
 const playIcon = document.getElementById('playIcon');
+const appRoot = document.getElementById('app');
 const loopBtn = document.getElementById('loop');
 const loopBars = document.getElementById('loopBars');
 const countBtn = document.getElementById('countIn');
 const soundBtn = document.getElementById('sound');
+const speedChip = document.getElementById('speedChip');
+// in the Practice options panel
+const loopSwitch = document.getElementById('loopSwitch');
+const countSwitch = document.getElementById('countSwitch');
+const soundSwitch = document.getElementById('soundSwitch');
 const speedEl = document.getElementById('speed');
-const speedOut = document.getElementById('speedOut');
+const speedPct = document.getElementById('speedPct');
+const speedBpm = document.getElementById('speedBpm');
+const presetBtns = [...document.querySelectorAll('[data-speed]')];
 const ICON_PLAY = 'M8 5v14l11-7z';
 const ICON_PAUSE = 'M7 5h4v14H7zM13 5h4v14h-4z';
 
@@ -51,6 +59,18 @@ function buildPlayOrder(sg){
     i = j + 1;
   }
   sg.seq = seq;
+  // For the clock under the progress line: when each step starts (at 100% speed),
+  // the song's total length, and where each note first appears in play order.
+  const t = sg.time, bpm = sg.tempo || DEFAULT_BPM;
+  sg.seqStart = new Float64Array(seq.length);
+  sg.firstPos = new Int32Array(sg.flat.length).fill(-1);
+  let at = 0;
+  seq.forEach((e, n) => {
+    sg.seqStart[n] = at;
+    if (sg.firstPos[e.k] < 0) sg.firstPos[e.k] = n;
+    at += (t.num * 4 / t.den) * 60 / bpm / ms[e.mi].steps;
+  });
+  sg.totalSec = at;
 }
 
 // While looping, play the chosen bars once each, round and round (repeat signs ignored).
@@ -90,6 +110,8 @@ function nextHit(seq, pos){
 // Browsers only allow sound after a click or key press, so this runs from those.
 function ensureAudio(){
   if (!soundOn) return false;
+  // Newer iPhones: play through the ringer switch, like a music app does.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
   if (!Sound.ctx && !soundInit()){ setSound(false); return false; }
   if (Sound.ctx.state === 'suspended') Sound.ctx.resume();
   return true;
@@ -146,7 +168,9 @@ function showCount(ev){
     Player.counting = true;
     const seq = activeSeq(), e = seq[ev.pos];
     go(e.k);                                    // cursor on the first note
-    setKit([], colAt(e).length ? colAt(e) : nextHit(seq, ev.pos));   // kit dark, ring on the first drum
+    const first = colAt(e).length ? colAt(e) : nextHit(seq, ev.pos);
+    setKit([], first);                          // kit dark, ring on the first drum
+    document.getElementById('nowNext').textContent = first ? `First: ${names(first)}` : '';
     nowCountEl.classList.add('countin');
   }
   nowCountEl.textContent = ev.i + 1;
@@ -229,6 +253,8 @@ function updatePlayButton(){
   playIcon.querySelector('path').setAttribute('d', on ? ICON_PAUSE : ICON_PLAY);
   playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
   playBtn.classList.toggle('on', on);
+  appRoot.classList.toggle('is-playing', on);
+  updateMeta();
 }
 
 /* ---------- looping ---------- */
@@ -247,11 +273,29 @@ function toggleLoop(){
   if (!Loop.on && !Loop.sel){ const b = song.flat[cur].mi; Loop.sel = {anchor: b, from: b, to: b}; }
   Loop.on = !Loop.on;
   loopChanged();
-  if (Loop.on && !Player.playing){
-    const [a, b] = loopRange();
-    if (cur < a || cur >= b) go(a);
-  }
+  moveIntoLoop();
 }
+
+// Loop exactly these bars and turn looping on.
+function setLoopBars(from, to){
+  if (!song) return;
+  const last = song.measures.length - 1;
+  from = Math.max(0, Math.min(last, from));
+  to = Math.max(from, Math.min(last, to));
+  Loop.sel = {anchor: from, from, to};
+  Loop.on = true;
+  loopChanged();
+  moveIntoLoop();
+}
+
+// When stopped outside the loop, move the cursor to the loop's first note.
+function moveIntoLoop(){
+  if (!Loop.on || !Loop.sel || Player.playing) return;
+  const [a, b] = loopRange();
+  if (cur < a || cur >= b) go(a);
+}
+
+const barsText = s => s.from === s.to ? `Bar ${s.from + 1}` : `Bars ${s.from + 1}–${s.to + 1}`;
 
 function clearLoop(){
   if (!Loop.sel && !Loop.on) return;
@@ -268,7 +312,7 @@ function loopChanged(){
 }
 
 function paintLoop(){
-  sheet.querySelectorAll('.barbg').forEach(r => {
+  document.querySelectorAll('.sheetview .barbg').forEach(r => {
     const mi = +r.dataset.mi;
     const inSel = !!Loop.sel && mi >= Loop.sel.from && mi <= Loop.sel.to;
     r.classList.toggle('sel', inSel);
@@ -276,11 +320,25 @@ function paintLoop(){
   });
 }
 
+// The Loop chip, plus the loop controls in the Practice options panel.
 function updateLoopButton(){
   const s = Loop.sel;
   loopBtn.disabled = !song;
   loopBtn.setAttribute('aria-pressed', String(Loop.on));
-  loopBars.textContent = !s ? '' : s.from === s.to ? `bar ${s.from + 1}` : `bars ${s.from + 1}–${s.to + 1}`;
+  loopBtn.setAttribute('aria-label', s ? `Loop ${barsText(s).toLowerCase()}` : 'Loop this bar');
+  loopBars.textContent = !s ? 'Loop' : s.from === s.to ? `Bar ${s.from + 1}` : `${s.from + 1}–${s.to + 1}`;
+  loopSwitch.setAttribute('aria-checked', String(Loop.on));
+  loopSwitch.disabled = !song;
+  document.getElementById('loopSub').textContent = !s ? 'Pick bars below'
+    : Loop.on ? `${barsText(s)} repeat until you stop` : `${barsText(s)} picked, loop is off`;
+  const here = song ? song.flat[cur].mi : 0, last = song ? song.measures.length - 1 : 0;
+  const from = s ? s.from : here, to = s ? s.to : here;
+  document.getElementById('fromVal').textContent = from + 1;
+  document.getElementById('toVal').textContent = to + 1;
+  document.getElementById('fromDown').disabled = !song || from <= 0;
+  document.getElementById('fromUp').disabled = !song || from >= to;
+  document.getElementById('toDown').disabled = !song || to <= from;
+  document.getElementById('toUp').disabled = !song || to >= last;
 }
 
 // Called whenever a new tab is loaded (or cleared).
@@ -299,6 +357,7 @@ function playerLoad(sg){
 function setCountIn(on, quiet){
   countInOn = on;
   countBtn.setAttribute('aria-pressed', String(on));
+  countSwitch.setAttribute('aria-checked', String(on));
   if (!quiet) try { localStorage.setItem(COUNTIN_KEY, on ? '1' : '0'); } catch (_) {}
 }
 
@@ -306,6 +365,7 @@ function setSound(on, quiet){
   soundOn = on;
   soundBtn.setAttribute('aria-pressed', String(on));
   soundBtn.setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
+  soundSwitch.setAttribute('aria-checked', String(on));
   if (!on) soundCancelFuture();
   else if (!quiet) ensureAudio();
   if (!quiet) try { localStorage.setItem(SOUND_KEY, on ? '1' : '0'); } catch (_) {}
@@ -315,8 +375,14 @@ function toggleSound(){ setSound(!soundOn); }
 
 /* ---------- speed ---------- */
 function updateSpeedLabel(){
-  const base = (song && song.tempo) || DEFAULT_BPM;
-  speedOut.textContent = `${Math.round(speed * 100)}% · ${Math.round(base * speed)} BPM`;
+  const base = (song && song.tempo) || DEFAULT_BPM, pct = Math.round(speed * 100);
+  speedChip.textContent = `${pct}%`;
+  speedChip.setAttribute('aria-label', `Speed ${pct}%. Open practice options`);
+  speedPct.textContent = `${pct}%`;
+  speedBpm.textContent = `· ${Math.round(base * speed)} BPM`;
+  presetBtns.forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.speed === pct)));
+  updateMeta();
+  if (song) updateProgress();
 }
 
 // quiet: skip the label, used at startup before app.js has loaded the song
@@ -341,6 +407,10 @@ playBtn.addEventListener('click', togglePlayback);
 loopBtn.addEventListener('click', toggleLoop);
 countBtn.addEventListener('click', () => setCountIn(!countInOn));
 soundBtn.addEventListener('click', toggleSound);
+loopSwitch.addEventListener('click', toggleLoop);
+countSwitch.addEventListener('click', () => setCountIn(!countInOn));
+soundSwitch.addEventListener('click', toggleSound);
+presetBtns.forEach(b => b.addEventListener('click', () => setSpeed(+b.dataset.speed)));
 
 (() => {
   let sp = null, ci = null, so = null;

@@ -128,17 +128,22 @@ function drawMeasure(m, cx, K0, out){
   }
 }
 
-function renderRow(song, row, ri, avail, isLast){
-  const lead = ri === 0 ? FIRST_LEAD : LEAD;
+// focus: draw one bar on its own for the "current bar" card. It fits the given
+// width exactly (squeezing a little if needed) and leaves out the time signature,
+// bar number and section name, which the card's heading already shows.
+function renderRow(song, row, ri, avail, isLast, focus){
+  const lead = focus ? 34 : ri === 0 ? FIRST_LEAD : LEAD;
   let nat = 0, flex = 0;
   row.forEach(mi => { const m = song.measures[mi]; nat += natW(m); flex += m.steps * unitPx(m.g.S); });
   const spare = avail - lead - nat;
   let stretch = 1;
-  if (spare > 0 && !(isLast && (lead + nat) / avail < 0.6)) stretch = Math.min(2.4, 1 + spare / flex);
+  if (focus) stretch = Math.max(0.55, Math.min(2.4, 1 + spare / flex));
+  else if (spare > 0 && !(isLast && (lead + nat) / avail < 0.6)) stretch = Math.min(2.4, 1 + spare / flex);
 
   const bg = [], fg = [];
   fg.push(`<rect class="ink" x="10" y="84" width="3.5" height="20"/><rect class="ink" x="16.5" y="84" width="3.5" height="20"/>`);
-  if (ri === 0) fg.push(`<text class="tsig" x="40" y="92">${song.time.showNum}</text><text class="tsig" x="40" y="112">${song.time.showDen}</text>`);
+  if (focus) { /* the card heading shows the bar and section */ }
+  else if (ri === 0) fg.push(`<text class="tsig" x="40" y="92">${song.time.showNum}</text><text class="tsig" x="40" y="112">${song.time.showDen}</text>`);
   else fg.push(`<text class="bnum" x="6" y="68">${row[0] + 1}</text>`);
 
   let x = lead;
@@ -158,7 +163,7 @@ function renderRow(song, row, ri, avail, isLast){
       const isBeat = s % m.g.S === 0;
       fg.push(`<text class="cnt${isBeat ? ' beat' : ''}" data-k="${K0 + s}" x="${f1(cx(s))}" y="146">${esc(m.counts[s])}</text>`);
     }
-    if (m.section) fg.push(`<text class="sec" x="${f1(mx + 4)}" y="13">${esc(m.section.toUpperCase())}</text>`);
+    if (m.section && !focus) fg.push(`<text class="sec" x="${f1(mx + 4)}" y="13">${esc(m.section.toUpperCase())}</text>`);
     if (m.sysStart && m.sysRepeat){
       fg.push(`<rect class="ink" x="${f1(mx + 1)}" y="74" width="3.5" height="40"/><line class="bl" x1="${f1(mx + 8)}" y1="74" x2="${f1(mx + 8)}" y2="114"/><circle class="ink" cx="${f1(mx + 12.5)}" cy="89" r="2"/><circle class="ink" cx="${f1(mx + 12.5)}" cy="99" r="2"/>`);
     }

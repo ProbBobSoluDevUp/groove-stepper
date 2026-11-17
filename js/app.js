@@ -1,11 +1,22 @@
 'use strict';
-// Wires the page together: Enter button, arrows, keyboard, saving the tab.
+// Wires the page together: Edit and Practice, stepping through notes, the
+// current-bar card, the full score, keyboard and touch controls, saving the tab.
 
 /* ---------- app ---------- */
 const $ = id => document.getElementById(id);
-const input = $('tab'), sheet = $('sheet'), warnEl = $('warn');
+const input = $('tab'), sheet = $('sheet'), focusEl = $('focus');
+const editView = $('editView'), practiceView = $('practiceView');
 const STORE_KEY = 'groove-stepper-tab';
-let song = null, cur = 0, lastWidth = 0;
+const SCORE_KEY = 'groove-stepper-score';
+let song = null, cur = 0, mode = 'edit';
+let lastWidth = 0, focusBar = -1, focusWidth = 0;
+let parsedText = null, baseMeta = '', scoreOpen = false;
+
+const ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICON_WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.5"/></svg>';
+const ICON_BAD = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
+
+/* ---------- the kit and the "now" row ---------- */
 
 // col: the drums hit now. nextCol: the drums hit next, shown as a faint ring.
 function setKit(col, nextCol){
@@ -33,6 +44,8 @@ function nextHitAfter(k){
   return null;
 }
 
+const names = col => col.map(h => INST[h.inst].name).join(' + ');
+
 function describe(col){
   if (!col.length) return 'Rest';
   return col.map(h => {
@@ -41,52 +54,96 @@ function describe(col){
   }).join(' + ');
 }
 
-// Keeps the current row at the top of the sheet music box, like turning a page,
-// so the note you're on stays in view even when the page is scrolled.
-function keepVisible(el){
-  const r = el.getBoundingClientRect(), c = sheet.getBoundingClientRect();
-  const row = el.closest('svg.row');
-  if (row){
-    const dy = row.getBoundingClientRect().top - c.top - 4;
-    if (Math.abs(dy) > 1) sheet.scrollTop += dy;
-  }
-  if (r.left < c.left + 4) sheet.scrollLeft += r.left - c.left - 40;
-  else if (r.right > c.right - 4) sheet.scrollLeft += r.right - c.right + 40;
-}
-
-// opts comes from the player: which repeat pass this is, and the next hit in play order.
-function go(k, opts){
-  if (!song || !song.flat.length) return;
-  cur = Math.max(0, Math.min(song.flat.length - 1, k));
-  sheet.querySelectorAll('.cur').forEach(e => e.classList.remove('cur'));
-  sheet.querySelectorAll(`[data-k="${cur}"]`).forEach(e => e.classList.add('cur'));
-  const colEl = sheet.querySelector(`.col[data-k="${cur}"]`);
-  if (colEl) keepVisible(colEl);
-
-  const {mi, s} = song.flat[cur];
-  const m = song.measures[mi];
-  const col = m.cols[s];
-  setKit(col, opts ? opts.nextCol : nextHitAfter(cur));
-  $('nowCount').textContent = m.counts[s];
-  $('nowHits').textContent = describe(col);
-  const beat = Math.floor(s / m.g.S) + 1;
-  let where = `Bar ${mi + 1} of ${song.measures.length} · beat ${beat}`;
-  if (Loop.on) where += ' · looping';
-  else if (opts && opts.passes > 1) where += ` · repeat ${opts.pass} of ${opts.passes}`;
-  $('nowWhere').textContent = where;
-  setBeats(m.g.odd ? 1 : m.g.G, Math.floor(s / m.g.S), !!opts && s % m.g.S === 0);
-  $('posMain').textContent = `Step ${cur + 1} of ${song.flat.length}`;
-  $('prev').disabled = cur === 0;
-  $('next').disabled = cur === song.flat.length - 1;
-}
-
-// Beat dots next to the step counter: n dots, dot i lit, pulse on the start of a beat.
+// Beat dots: n dots, dot i lit, pulse on the start of a beat.
 const beatsEl = $('beats');
 function setBeats(n, i, pulse){
   if (beatsEl.childElementCount !== n) beatsEl.innerHTML = '<i></i>'.repeat(n);
   [...beatsEl.children].forEach((d, j) => d.classList.toggle('on', j === i));
   const d = beatsEl.children[i];
   if (pulse && d){ d.classList.remove('pulse'); void d.offsetWidth; d.classList.add('pulse'); }
+}
+
+/* ---------- moving to a note ---------- */
+
+// opts comes from the player: which repeat pass this is, and the next hit in play order.
+function go(k, opts){
+  if (!song || !song.flat.length) return;
+  cur = Math.max(0, Math.min(song.flat.length - 1, k));
+  const {mi, s} = song.flat[cur];
+  const m = song.measures[mi], col = m.cols[s];
+
+  if (mi !== focusBar) drawFocus();
+  document.querySelectorAll('.sheetview .cur').forEach(e => e.classList.remove('cur'));
+  document.querySelectorAll(`.sheetview [data-k="${cur}"]`).forEach(e => e.classList.add('cur'));
+  if (scoreOpen){
+    const colEl = sheet.querySelector(`.col[data-k="${cur}"]`);
+    if (colEl) keepVisible(colEl);
+  }
+
+  const nextCol = opts ? opts.nextCol : nextHitAfter(cur);
+  setKit(col, nextCol);
+  $('nowCount').textContent = m.counts[s];
+  $('nowHits').textContent = describe(col);
+  $('nowNext').textContent = nextCol ? `Next: ${names(nextCol)}` : '';
+  $('nowWhere').textContent = `Bar ${mi + 1} · beat ${Math.floor(s / m.g.S) + 1}`;
+  setBeats(m.g.odd ? 1 : m.g.G, Math.floor(s / m.g.S), !!opts && s % m.g.S === 0);
+  $('nowLabel').hidden = Loop.on;
+  $('loopPill').hidden = !Loop.on;
+  if (Loop.on) $('loopPillText').textContent = barsText(Loop.sel);
+
+  $('barLabel').textContent = `Bar ${mi + 1} of ${song.measures.length}` + (m.secName ? ` · ${m.secName}` : '');
+  $('upNext').textContent = upNextText(mi, opts);
+  updateProgress();
+  $('prev').disabled = cur === 0;
+  $('next').disabled = cur === song.flat.length - 1;
+}
+
+function upNextText(mi, opts){
+  const ms = song.measures;
+  if (Loop.on && Loop.sel){
+    const {from, to} = Loop.sel;
+    if (from === to) return `Looping bar ${from + 1}`;
+    return mi >= to || mi < from ? `Up next: back to bar ${from + 1}` : `Up next: bar ${mi + 2}`;
+  }
+  if (opts && opts.passes > 1 && opts.pass < opts.passes && ms[mi].repeat){
+    let start = mi;
+    while (start > 0 && !ms[start].sysStart) start--;
+    return `Up next: back to bar ${start + 1}, repeat ${opts.pass + 1} of ${opts.passes}`;
+  }
+  if (mi >= ms.length - 1) return 'Last bar';
+  const next = ms[mi + 1];
+  return `Up next: bar ${mi + 2}` + (next.section ? ` · ${next.section}` : '');
+}
+
+const clock = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+// The progress line, "Step 5 of 80", and the time (or which bars are looping).
+function updateProgress(){
+  const n = song.flat.length, c = Math.min(cur, n - 1);
+  $('progFill').style.width = ((c + 1) / n * 100) + '%';
+  $('posMain').textContent = `Step ${c + 1} of ${n}`;
+  const seg = $('loopSeg'), t = $('posTime');
+  if (Loop.on && Loop.sel){
+    const a = song.offsets[Loop.sel.from], b = song.offsets[Loop.sel.to] + song.measures[Loop.sel.to].steps;
+    seg.hidden = false;
+    seg.style.left = (a / n * 100) + '%';
+    seg.style.width = ((b - a) / n * 100) + '%';
+    t.textContent = `Looping ${barsText(Loop.sel).toLowerCase()}`;
+    t.classList.add('looping');
+  } else {
+    seg.hidden = true;
+    const p = (Player.pos >= 0 && song.seq[Player.pos] && song.seq[Player.pos].k === c) ? Player.pos : song.firstPos[c];
+    const at = p >= 0 ? song.seqStart[p] : 0;
+    t.textContent = `${clock(at / speed)} / ${clock(song.totalSec / speed)}`;
+    t.classList.remove('looping');
+  }
+}
+
+function updateMeta(){
+  if (!song){ $('songMeta').textContent = ''; return; }
+  $('songMeta').textContent = Player.playing && speed < 1
+    ? `Playing at ${Math.round(speed * 100)}% · ${Math.round((song.tempo || DEFAULT_BPM) * speed)} BPM`
+    : baseMeta;
 }
 
 function jumpBar(dir){
@@ -98,8 +155,38 @@ function jumpBar(dir){
   go(song.offsets[target]);
 }
 
+// Moving by hand pauses playback first, so you never lose your place.
+// With sound on, you also hear the step you land on.
+function stepTo(k){ pausePlayback(); go(k); audition(); }
+function barJump(dir){ pausePlayback(); jumpBar(dir); audition(); }
+
+/* ---------- the current bar and the full score ---------- */
+
+function drawFocus(){
+  if (!song) return;
+  const mi = song.flat[cur].mi;
+  const w = Math.max(260, focusEl.clientWidth - 4);
+  focusEl.innerHTML = renderRow(song, [mi], 1, w, false, true);
+  focusBar = mi;
+  focusWidth = focusEl.clientWidth;
+  paintLoop();
+}
+
+// Keeps the current row at the top of the score box, like turning a page.
+function keepVisible(el){
+  const r = el.getBoundingClientRect(), c = sheet.getBoundingClientRect();
+  const row = el.closest('svg.row');
+  if (row){
+    const dy = row.getBoundingClientRect().top - c.top - 4;
+    if (Math.abs(dy) > 1) sheet.scrollTop += dy;
+  }
+  if (r.left < c.left + 4) sheet.scrollLeft += r.left - c.left - 40;
+  else if (r.right > c.right - 4) sheet.scrollLeft += r.right - c.right + 40;
+}
+
 function drawSheet(){
-  const avail = Math.max(300, sheet.clientWidth - 24);
+  if (!song) return;
+  const avail = Math.max(300, sheet.clientWidth - 8);
   lastWidth = sheet.clientWidth;
   const rows = layout(song, avail);
   sheet.innerHTML = rows.map((row, ri) => renderRow(song, row, ri, avail, ri === rows.length - 1)).join('');
@@ -113,72 +200,205 @@ function drawSheet(){
   paintLoop();
 }
 
-function showMessage(html){
-  song = null;
-  playerLoad(null);
-  sheet.innerHTML = `<div class="msg">${html}</div>`;
-  setKit([]);
-  $('nowCount').textContent = '–';
-  $('nowHits').textContent = 'Paste a tab and press Enter';
-  $('nowWhere').textContent = '';
-  $('posMain').textContent = 'Step 0 of 0';
-  beatsEl.innerHTML = '';
-  $('prev').disabled = $('next').disabled = true;
+function setScore(open, remember){
+  scoreOpen = open;
+  $('scoreCard').hidden = !open;
+  $('scoreToggle').setAttribute('aria-expanded', String(open));
+  $('scoreToggleText').textContent = open ? 'Hide score' : 'Full score';
+  if (remember) try { localStorage.setItem(SCORE_KEY, open ? '1' : '0'); } catch (_) {}
+  if (open && song && mode === 'practice'){
+    drawSheet();
+    go(cur);
+    if (remember) $('scoreCard').scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  }
+}
+$('scoreToggle').addEventListener('click', () => setScore(!scoreOpen, true));
+
+/* ---------- tapping, clicking and holding notes ---------- */
+// Tap or click a note to jump there. Shift + click picks bars to loop.
+// On a phone: press and hold a note to loop its bar, then tap another bar
+// to loop everything between.
+let hold = null, suppressClick = false, pickMode = false, pickTimer = 0, toastTimer = 0;
+
+const barOf = t => t.dataset.mi != null ? +t.dataset.mi : song.flat[+t.dataset.k].mi;
+
+function toast(msg){
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+function startBarPick(mi){
+  setLoopBars(mi, mi);
+  pickMode = true;
+  clearTimeout(pickTimer);
+  pickTimer = setTimeout(endPick, 8000);
+  try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {}
+  toast(`Looping bar ${mi + 1}. Tap another bar to loop everything between.`);
+}
+
+function endPick(){ pickMode = false; clearTimeout(pickTimer); }
+
+function cancelHold(){ if (hold){ clearTimeout(hold.timer); hold = null; } }
+
+[focusEl, sheet].forEach(view => {
+  view.addEventListener('pointerdown', e => {
+    suppressClick = false;
+    if (!song || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const t = e.target.closest('[data-k],[data-mi]');
+    if (!t) return;
+    cancelHold();
+    hold = {x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+      hold = null;
+      suppressClick = true;
+      startBarPick(barOf(t));
+    }, 450)};
+  });
+  view.addEventListener('pointermove', e => {
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) cancelHold();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => view.addEventListener(type, cancelHold));
+  view.addEventListener('contextmenu', e => { if (e.target.closest('[data-k],[data-mi]')) e.preventDefault(); });
+  view.addEventListener('click', e => {
+    if (!song) return;
+    if (suppressClick){ suppressClick = false; return; }
+    const t = e.target.closest('[data-k],[data-mi]');
+    if (!t) return;
+    const mi = barOf(t);
+    if (e.shiftKey){ chooseBars(mi); return; }
+    if (pickMode){
+      chooseBars(mi);
+      endPick();
+      toast(`Looping ${barsText(Loop.sel).toLowerCase()}.`);
+      return;
+    }
+    stepTo(t.dataset.k != null ? +t.dataset.k : song.offsets[mi]);
+  });
+});
+
+/* ---------- reading the tab ---------- */
+
+function showStatus(p){
+  const st = $('status');
+  if (!input.value.trim()){
+    st.className = 'status';
+    st.textContent = 'Paste a tab, or load the example.';
+    return;
+  }
+  if (!p.measures.length){
+    st.className = 'status bad';
+    st.innerHTML = `${ICON_BAD}<span>No drum lines found. Each drum line starts with a name and a bar line, like <code>HH|x-x-x-x-|</code></span>`;
+    return;
+  }
+  const n = p.measures.length, bars = `${n} bar${n === 1 ? '' : 's'}`;
+  if (!p.warnings.length){
+    st.className = 'status ok';
+    st.innerHTML = `${ICON_OK}<span>Read ${bars} with no problems.</span>`;
+  } else {
+    st.className = 'status warn';
+    st.innerHTML = `${ICON_WARN}<div><span>Read ${bars}. Worth a look:</span><ul>${p.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
+  }
+}
+
+// Check the tab as you type, so problems show up before you press Start practice.
+let statusTimer = 0;
+function checkSoon(){
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => {
+    const p = parseTab(input.value);
+    if (p.measures.length) prepare(p);
+    showStatus(p);
+  }, 200);
 }
 
 function run(){
   const parsed = parseTab(input.value);
-  $('songTitle').textContent = parsed.title || 'Untitled groove';
-  if (!parsed.measures.length){
-    $('songMeta').textContent = '';
-    warnEl.innerHTML = parsed.warnings.map(w => `<li>${esc(w)}</li>`).join('');
-    showMessage('<strong>No drum lines found.</strong> Each line starts with a drum name and a bar line, for example <code>HH|x-x-x-x-x-x-x-x-|</code>');
-    return;
-  }
+  parsedText = input.value;
+  if (!parsed.measures.length){ showStatus(parsed); return false; }
   prepare(parsed);
+  let section = null;
+  parsed.measures.forEach(m => { if (m.section) section = m.section; m.secName = section; });
   song = parsed;
+  cur = 0;
+  focusBar = -1;
   playerLoad(song);
   const bars = song.measures.length;
-  $('songMeta').textContent = [song.tempo ? `${song.tempo} BPM` : null, `${song.time.showNum}/${song.time.showDen}`, `${bars} bar${bars === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
-  warnEl.innerHTML = song.warnings.map(w => `<li>${esc(w)}</li>`).join('');
-  drawSheet();
-  sheet.scrollTop = 0; sheet.scrollLeft = 0;
+  $('songTitle').textContent = song.title || 'Untitled groove';
+  baseMeta = [song.tempo ? `${song.tempo} BPM` : null, `${song.time.showNum}/${song.time.showDen}`, `${bars} bar${bars === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+  updateMeta();
+  $('scoreMeta').textContent = `${bars} bar${bars === 1 ? '' : 's'}`;
+  showStatus(song);
+  if (scoreOpen && mode === 'practice'){ drawSheet(); sheet.scrollTop = 0; sheet.scrollLeft = 0; }
   go(0);
+  return true;
 }
 
-// Moving by hand pauses playback first, so you never lose your place.
-// With sound on, you also hear the step you land on.
-function stepTo(k){ pausePlayback(); go(k); audition(); }
-function barJump(dir){ pausePlayback(); jumpBar(dir); audition(); }
+/* ---------- Edit and Practice ---------- */
 
-$('enter').addEventListener('click', run);
+function setMode(m){
+  if (m === 'practice' && !song) m = 'edit';
+  mode = m;
+  $('app').dataset.mode = m;
+  editView.hidden = m !== 'edit';
+  practiceView.hidden = m !== 'practice';
+  $('modeEdit').setAttribute('aria-pressed', String(m === 'edit'));
+  $('modePractice').setAttribute('aria-pressed', String(m === 'practice'));
+  if (m === 'edit'){ pausePlayback(); endPick(); }
+  else {
+    focusBar = -1;
+    if (scoreOpen){ drawSheet(); sheet.scrollTop = 0; }
+    go(cur);
+  }
+  applyWake();
+  window.scrollTo(0, 0);
+}
+
+// Read the tab again if it changed, then go to Practice.
+function startPractice(){
+  if (!song || input.value !== parsedText){
+    if (!run()){ setMode('edit'); return; }
+  }
+  setMode('practice');
+}
+
+$('modeEdit').addEventListener('click', () => setMode('edit'));
+$('modePractice').addEventListener('click', startPractice);
+$('start').addEventListener('click', startPractice);
 $('prev').addEventListener('click', e => e.shiftKey ? barJump(-1) : stepTo(cur - 1));
 $('next').addEventListener('click', e => e.shiftKey ? barJump(1) : stepTo(cur + 1));
-$('loadExample').addEventListener('click', () => { input.value = EXAMPLE; save(); run(); });
-// Click a note to jump there. Shift + click picks bars for the loop instead.
-sheet.addEventListener('click', e => {
-  if (!song) return;
-  const t = e.target.closest('[data-k],[data-mi]');
-  if (!t) return;
-  const mi = t.dataset.mi != null ? +t.dataset.mi : song.flat[+t.dataset.k].mi;
-  if (e.shiftKey) chooseBars(mi);
-  else stepTo(t.dataset.k != null ? +t.dataset.k : song.offsets[mi]);
-});
 
 function save(){ try { localStorage.setItem(STORE_KEY, input.value); } catch (_) {} }
-input.addEventListener('input', save);
 
+// Clear empties the box; pressing it again right away puts the text back.
+let undoText = null;
+function setClearLabel(){ $('clearTab').textContent = undoText != null ? 'Undo clear' : 'Clear'; }
+$('clearTab').addEventListener('click', () => {
+  if (undoText != null){ input.value = undoText; undoText = null; }
+  else if (input.value){ undoText = input.value; input.value = ''; }
+  setClearLabel(); save(); checkSoon(); input.focus();
+});
+$('loadExample').addEventListener('click', () => {
+  input.value = EXAMPLE; undoText = null;
+  setClearLabel(); save(); checkSoon();
+});
+input.addEventListener('input', () => {
+  if (undoText != null){ undoText = null; setClearLabel(); }
+  save(); checkSoon();
+});
+
+/* ---------- keyboard ---------- */
 document.addEventListener('keydown', e => {
   if (e.target === input){
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); run(); input.blur(); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); input.blur(); startPractice(); }
     return;
   }
+  if (optionsDlg.open) return;   // the options panel handles its own keys (Esc closes it)
+  if (mode !== 'practice' || !song) return;
   const t = e.target, tag = t.tagName;
-  const onSlider = tag === 'INPUT' && t.type === 'range';
-  if ((tag === 'INPUT' && !onSlider) || tag === 'SELECT' || t.isContentEditable) return;
-  if (!song) return;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return;
   if (e.key === ' '){ e.preventDefault(); if (!e.repeat) togglePlayback(); return; }
-  if (onSlider) return;   // the speed slider uses the arrow keys itself
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'ArrowRight'){ e.preventDefault(); e.shiftKey ? barJump(1) : stepTo(cur + 1); }
   else if (e.key === 'ArrowLeft'){ e.preventDefault(); e.shiftKey ? barJump(-1) : stepTo(cur - 1); }
@@ -188,23 +408,37 @@ document.addEventListener('keydown', e => {
   else if (e.key === '-' || e.key === '_'){ e.preventDefault(); nudgeSpeed(-5); }
   else if (e.key === 'l' || e.key === 'L'){ e.preventDefault(); toggleLoop(); }
   else if (e.key === 'm' || e.key === 'M'){ e.preventDefault(); toggleSound(); }
-  else if (e.key === 'Escape'){ clearLoop(); }
+  else if (e.key === 'Escape'){ if (pickMode) endPick(); else clearLoop(); }
 });
 // Stop Space from also clicking whichever button has focus.
 document.addEventListener('keyup', e => {
-  if (e.key === ' ' && e.target.tagName === 'BUTTON') e.preventDefault();
+  if (e.key === ' ' && e.target.tagName === 'BUTTON' && mode === 'practice') e.preventDefault();
 });
 
+/* ---------- redraw when the width changes ---------- */
 let rz = 0;
-new ResizeObserver(() => {
+const ro = new ResizeObserver(() => {
   cancelAnimationFrame(rz);
   rz = requestAnimationFrame(() => {
-    if (song && Math.abs(sheet.clientWidth - lastWidth) > 4){ drawSheet(); go(cur); }
+    if (!song || mode !== 'practice') return;
+    let changed = false;
+    if (Math.abs(focusEl.clientWidth - focusWidth) > 4){ focusBar = -1; changed = true; }
+    if (scoreOpen && Math.abs(sheet.clientWidth - lastWidth) > 4){ drawSheet(); changed = true; }
+    if (changed) go(cur);
   });
-}).observe(sheet);
+});
+ro.observe(focusEl);
+ro.observe(sheet);
 
-let saved = null;
-try { saved = localStorage.getItem(STORE_KEY); } catch (_) {}
-input.value = saved && saved.trim() ? saved : EXAMPLE;
-input.placeholder = 'HH|x-x-x-x-x-x-x-x-|\nSD|----o-------o---|\nBD|o-------o-------|';
-run();
+/* ---------- start up ---------- */
+(() => {
+  let saved = null, savedScore = null;
+  try { saved = localStorage.getItem(STORE_KEY); savedScore = localStorage.getItem(SCORE_KEY); } catch (_) {}
+  const returning = !!(saved && saved.trim());
+  input.value = returning ? saved : EXAMPLE;
+  input.placeholder = 'HH|x-x-x-x-x-x-x-x-|\nSD|----o-------o---|\nBD|o-------o-------|';
+  $('help').open = !returning;   // show the cheat sheet on a first visit
+  setScore(savedScore != null ? savedScore === '1' : window.innerWidth >= 900, false);
+  const ok = run();
+  setMode(ok ? 'practice' : 'edit');
+})();
