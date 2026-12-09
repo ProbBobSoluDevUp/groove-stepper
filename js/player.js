@@ -106,6 +106,12 @@ function nextHit(seq, pos){
   return null;
 }
 
+// One subdivision ahead, including rests and loop boundaries.
+function cueAt(seq, pos){
+  const next = seq[pos + 1] || (Loop.on ? seq[0] : null);
+  return next ? colAt(next) : null;
+}
+
 /* ---------- audio on/off ---------- */
 // Browsers only allow sound after a click or key press, so this runs from those.
 function ensureAudio(){
@@ -160,7 +166,7 @@ function showStep(ev){
   if (!e) return;
   Player.pos = ev.pos;
   kitSvg.style.setProperty('--flash', Math.round(Math.max(110, Math.min(380, ev.ms * 0.95))) + 'ms');
-  go(e.k, {pass: e.pass, passes: e.passes, nextCol: nextHit(seq, ev.pos)});
+  go(e.k, {pass: e.pass, passes: e.passes, nextCol: nextHit(seq, ev.pos), cueCol: cueAt(seq, ev.pos)});
 }
 
 function showCount(ev){
@@ -169,7 +175,7 @@ function showCount(ev){
     const seq = activeSeq(), e = seq[ev.pos];
     go(e.k);                                    // cursor on the first note
     const first = colAt(e).length ? colAt(e) : nextHit(seq, ev.pos);
-    setKit([], first);                          // kit dark, ring on the first drum
+    setKit([]);                                // the count-in has no kit hits
     document.getElementById('nowNext').textContent = first ? `First: ${names(first)}` : '';
     nowCountEl.classList.add('countin');
   }
@@ -241,7 +247,9 @@ function rebook(){
   const at = Player.queue.length ? Player.queue[0].at : Player.sched ? Player.sched.at : now;
   soundCancelFuture();
   Player.queue = [];
-  const i = activeSeq().findIndex(e => e.k === cur);
+  const seq = activeSeq();
+  const i = seq.findIndex(e => e.k === cur);
+  setKitCue(cueAt(seq, i));
   Player.pos = i;
   Player.sched = {pos: i < 0 ? 0 : i + 1, at: Math.max(at, now), countI: 0, countN: 0, beatMs: 0};
   schedule();

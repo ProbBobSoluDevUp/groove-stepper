@@ -18,8 +18,13 @@ const ICON_BAD = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 
 /* ---------- the kit and the "now" row ---------- */
 
-// col: the drums hit now.
-function setKit(col){
+function setKitCue(col){
+  const upcoming = new Set((col || []).map(hit => hit.inst));
+  Object.entries(kitEls).forEach(([inst, el]) => el.classList.toggle('cue', upcoming.has(inst)));
+}
+
+// col: the drums hit now. cueCol: the drums one subdivision ahead.
+function setKit(col, cueCol){
   Object.values(kitEls).forEach(el => el.classList.remove('on', 'accent', 'ghost', 'open'));
   void kitSvg.getBoundingClientRect();
   (col || []).forEach(h => {
@@ -29,6 +34,7 @@ function setKit(col){
     if (h.ghost) el.classList.add('ghost');
     if (h.open) el.classList.add('open');
   });
+  setKitCue(cueCol);
 }
 
 function nextHitAfter(k){
@@ -77,7 +83,17 @@ function go(k, opts){
   }
 
   const nextCol = opts ? opts.nextCol : nextHitAfter(cur);
-  setKit(col);
+  let cueCol = opts?.cueCol;
+  if (!opts){
+    let nextStep = cur + 1;
+    if (Loop.on && Loop.sel){
+      const [start, end] = loopRange();
+      if (nextStep === end) nextStep = start;
+    }
+    const step = song.flat[nextStep];
+    if (step) cueCol = song.measures[step.mi].cols[step.s];
+  }
+  setKit(col, cueCol);
   $('nowCount').textContent = m.counts[s];
   $('nowHits').textContent = describe(col);
   $('nowNext').textContent = nextCol ? `Next: ${names(nextCol)}` : '';
