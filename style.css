@@ -127,13 +127,12 @@ textarea::placeholder{color:#8C93A0}
 
 .pc{transform-box:fill-box;transform-origin:center}
 .pc.on{animation:thump .24s ease-out}
-.pc.on:not(.kick){filter:drop-shadow(0 0 10px var(--glow))}
+.pc.cue{filter:drop-shadow(0 0 10px var(--glow))}
 .pc.on .hoop,.pc.on .lug,.pc.on.foot .pedal{fill:var(--accent)}
 .pc.on .head{fill:var(--tint)}
 .pc.on .litring{opacity:1}
 .pc.on .t.on-head{fill:var(--ink)}
-.pc.on.accent:not(.kick){filter:drop-shadow(0 0 18px var(--accent-bright))}
-.pc.on.ghost:not(.kick){filter:none;opacity:.72}
+.pc.on.ghost:not(.kick){opacity:.72}
 .pc.open .openmark{display:inline}
 @keyframes thump{from{transform:scale(1.045)}to{transform:scale(1)}}
 
@@ -144,8 +143,8 @@ textarea::placeholder{color:#8C93A0}
 .kitsvg.playing .pc.on .head{animation:fadeHead var(--flash,300ms) ease-out forwards}
 .kitsvg.playing .pc.on .hoop,.kitsvg.playing .pc.on .lug,.kitsvg.playing .pc.on.foot .pedal{animation:fadeRim var(--flash,300ms) ease-out forwards}
 .kitsvg.playing .pc.on .litring{animation:fadeRing var(--flash,300ms) ease-out forwards}
-@keyframes flash{from{transform:scale(1.05);filter:drop-shadow(0 0 14px var(--glow))}to{transform:scale(1);filter:drop-shadow(0 0 0 transparent)}}
-@keyframes flashBig{from{transform:scale(1.08);filter:drop-shadow(0 0 22px var(--accent-bright))}to{transform:scale(1);filter:drop-shadow(0 0 0 transparent)}}
+@keyframes flash{from{transform:scale(1.05)}to{transform:scale(1)}}
+@keyframes flashBig{from{transform:scale(1.08)}to{transform:scale(1)}}
 @keyframes fadeHead{from{fill:var(--tint)}to{fill:color-mix(in srgb,var(--tint) 35%,var(--head))}}
 @keyframes fadeRim{from{fill:var(--accent)}to{fill:color-mix(in srgb,var(--accent) 35%,var(--rim))}}
 @keyframes fadeRing{from{opacity:1}to{opacity:.3}}
