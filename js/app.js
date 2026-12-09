@@ -18,9 +18,9 @@ const ICON_BAD = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy
 
 /* ---------- the kit and the "now" row ---------- */
 
-// col: the drums hit now. nextCol: the drums hit next, shown as a faint ring.
-function setKit(col, nextCol){
-  Object.values(kitEls).forEach(el => el.classList.remove('on', 'accent', 'ghost', 'open', 'next'));
+// col: the drums hit now.
+function setKit(col){
+  Object.values(kitEls).forEach(el => el.classList.remove('on', 'accent', 'ghost', 'open'));
   void kitSvg.getBoundingClientRect();
   (col || []).forEach(h => {
     const el = kitEls[h.inst];
@@ -28,10 +28,6 @@ function setKit(col, nextCol){
     if (h.accent) el.classList.add('accent');
     if (h.ghost) el.classList.add('ghost');
     if (h.open) el.classList.add('open');
-  });
-  (nextCol || []).forEach(h => {
-    const el = kitEls[h.inst];
-    if (!el.classList.contains('on')) el.classList.add('next');
   });
 }
 
@@ -81,7 +77,7 @@ function go(k, opts){
   }
 
   const nextCol = opts ? opts.nextCol : nextHitAfter(cur);
-  setKit(col, nextCol);
+  setKit(col);
   $('nowCount').textContent = m.counts[s];
   $('nowHits').textContent = describe(col);
   $('nowNext').textContent = nextCol ? `Next: ${names(nextCol)}` : '';
