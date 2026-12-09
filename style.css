@@ -120,38 +120,34 @@ textarea::placeholder{color:#8C93A0}
 .kitsvg .bell{fill:var(--brass-ring)}
 .kitsvg .litring{fill:none;stroke:var(--accent);stroke-width:4;opacity:0}
 .kitsvg .openmark{display:none;fill:none;stroke:var(--accent-bright);stroke-width:2.5;stroke-dasharray:5 4}
-.kitsvg .nextmark{display:none;fill:none;stroke:var(--accent-bright);stroke-width:3;stroke-dasharray:1 6;stroke-linecap:round}
 .kitsvg .t{font:600 10.5px var(--font-body);fill:var(--on-head);text-anchor:middle;pointer-events:none}
 .kitsvg .t.on-cym{fill:var(--on-brass)}
 .kitsvg .t.on-shell{fill:#FFFFFF;font-size:11px}
 .kitsvg .t.mute{fill:var(--text-mute);font-size:10px}
 
 .pc{transform-box:fill-box;transform-origin:center}
-.pc.next .nextmark{display:inline}
-.pc.on{filter:drop-shadow(0 0 10px var(--glow));animation:thump .24s ease-out}
-.pc.on .hoop,.pc.on .lug,.pc.on .shell,.pc.on .pedal{fill:var(--accent)}
+.pc.on{animation:thump .24s ease-out}
+.pc.on:not(.kick){filter:drop-shadow(0 0 10px var(--glow))}
+.pc.on .hoop,.pc.on .lug,.pc.on.foot .pedal{fill:var(--accent)}
 .pc.on .head{fill:var(--tint)}
-.pc.on .band{fill:#C9D3F5}
 .pc.on .litring{opacity:1}
 .pc.on .t.on-head{fill:var(--ink)}
-.pc.on.accent{filter:drop-shadow(0 0 18px var(--accent-bright))}
-.pc.on.ghost{filter:none;opacity:.72}
+.pc.on.accent:not(.kick){filter:drop-shadow(0 0 18px var(--accent-bright))}
+.pc.on.ghost:not(.kick){filter:none;opacity:.72}
 .pc.open .openmark{display:inline}
 @keyframes thump{from{transform:scale(1.045)}to{transform:scale(1)}}
 
 /* during playback each hit flashes and fades, so repeated hits read as separate */
-.kitsvg.playing .pc.on{animation:flash var(--flash,300ms) ease-out forwards}
-.kitsvg.playing .pc.on.accent{animation-name:flashBig}
+.kitsvg.playing .pc.on:not(.kick){animation:flash var(--flash,300ms) ease-out forwards}
+.kitsvg.playing .pc.on.accent:not(.kick){animation-name:flashBig}
 .kitsvg.playing .pc.on.ghost{animation:none}
 .kitsvg.playing .pc.on .head{animation:fadeHead var(--flash,300ms) ease-out forwards}
-.kitsvg.playing .pc.on .hoop,.kitsvg.playing .pc.on .lug,.kitsvg.playing .pc.on .pedal{animation:fadeRim var(--flash,300ms) ease-out forwards}
-.kitsvg.playing .pc.on .shell{animation:fadeShell var(--flash,300ms) ease-out forwards}
+.kitsvg.playing .pc.on .hoop,.kitsvg.playing .pc.on .lug,.kitsvg.playing .pc.on.foot .pedal{animation:fadeRim var(--flash,300ms) ease-out forwards}
 .kitsvg.playing .pc.on .litring{animation:fadeRing var(--flash,300ms) ease-out forwards}
 @keyframes flash{from{transform:scale(1.05);filter:drop-shadow(0 0 14px var(--glow))}to{transform:scale(1);filter:drop-shadow(0 0 0 transparent)}}
 @keyframes flashBig{from{transform:scale(1.08);filter:drop-shadow(0 0 22px var(--accent-bright))}to{transform:scale(1);filter:drop-shadow(0 0 0 transparent)}}
 @keyframes fadeHead{from{fill:var(--tint)}to{fill:color-mix(in srgb,var(--tint) 35%,var(--head))}}
 @keyframes fadeRim{from{fill:var(--accent)}to{fill:color-mix(in srgb,var(--accent) 35%,var(--rim))}}
-@keyframes fadeShell{from{fill:var(--accent)}to{fill:color-mix(in srgb,var(--accent) 35%,var(--shell))}}
 @keyframes fadeRing{from{opacity:1}to{opacity:.3}}
 
 /* ---------- now row ---------- */
@@ -301,6 +297,6 @@ textarea::placeholder{color:#8C93A0}
 .toggles .setrow:last-child{border-bottom:0}
 
 @media (prefers-reduced-motion:reduce){
-  .pc.on,.kitsvg.playing .pc.on,.beats i.pulse,.optsheet[open]{animation:none}
+  .pc.on,.kitsvg.playing .pc.on:not(.kick),.kitsvg.playing .kick.on .litring,.beats i.pulse,.optsheet[open]{animation:none}
   .count,.hits,.switch span,.linkbtn svg,.help summary svg{transition:none}
 }
